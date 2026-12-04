@@ -1,110 +1,135 @@
+"""
+8-Puzzle Problem: formulation + helpers shared by all solvers.
+
+State   : tuple of 9 ints (row-major), 0 represents the blank.
+Actions : move the blank Up / Down / Left / Right.
+Goal    : (1, 2, 3, 4, 5, 6, 7, 8, 0)
+Cost    : 1 per move.
+
+Run this file directly to solve a puzzle using plain BFS.
+"""
 
 from collections import deque
 
 GOAL = (1, 2, 3, 4, 5, 6, 7, 8, 0)
 
-MOVES = (
-    ("Up", -1, 0),
-    ("Down", 1, 0),
-    ("Left", 0, -1),
-    ("Right", 0, 1)
-)
+# (name, row change, column change) applied to the blank tile
+MOVES = (("Up", -1, 0), ("Down", 1, 0), ("Left", 0, -1), ("Right", 0, 1))
 
 
 def is_solvable(state):
-    tiles = [x for x in state if x != 0]
+    """A 3x3 puzzle is solvable iff the number of inversions is even."""
+    tiles = [t for t in state if t != 0]
     inversions = sum(
-        tiles[i] > tiles[j]
+        1
         for i in range(len(tiles))
         for j in range(i + 1, len(tiles))
+        if tiles[i] > tiles[j]
     )
     return inversions % 2 == 0
 
 
 def get_neighbors(state):
+    """Return a list of (move_name, next_state) pairs."""
     blank = state.index(0)
     row, col = divmod(blank, 3)
     neighbors = []
-
     for name, dr, dc in MOVES:
         r, c = row + dr, col + dc
-
         if 0 <= r < 3 and 0 <= c < 3:
-            pos = r * 3 + c
-            new_state = list(state)
-            new_state[blank], new_state[pos] = (
-                new_state[pos], new_state[blank]
-            )
-            neighbors.append((name, tuple(new_state)))
-
+            swap = r * 3 + c
+            new = list(state)
+            new[blank], new[swap] = new[swap], new[blank]
+            neighbors.append((name, tuple(new)))
     return neighbors
 
 
-def bfs(start):
-    queue = deque([start])
-    parent = {start: (None, None)}
+def misplaced_tiles(state, goal=GOAL):
+    """Heuristic h1: number of tiles not in their goal position."""
+    return sum(1 for s, g in zip(state, goal) if s != 0 and s != g)
 
-    while queue:
-        state = queue.popleft()
 
-        if state == GOAL:
-            path = []
-            while parent[state][0] is not None:
-                previous, move = parent[state]
-                path.append(move)
-                state = previous
-            return path[::-1]
-
-        for move, nxt in get_neighbors(state):
-            if nxt not in parent:
-                parent[nxt] = (state, move)
-                queue.append(nxt)
-
-    return None
+def manhattan_distance(state, goal=GOAL):
+    """Heuristic h2: sum of horizontal + vertical distances to goal positions."""
+    goal_pos = {tile: divmod(i, 3) for i, tile in enumerate(goal)}
+    total = 0
+    for i, tile in enumerate(state):
+        if tile == 0:
+            continue
+        r, c = divmod(i, 3)
+        gr, gc = goal_pos[tile]
+        total += abs(r - gr) + abs(c - gc)
+    return total
 
 
 def print_state(state):
     for i in range(0, 9, 3):
-        print(" ".join(
-            str(x) if x != 0 else "_" for x in state[i:i + 3]
-        ))
+        print(" ".join(str(t) if t else "_" for t in state[i:i + 3]))
     print()
 
 
-def main():
-    print("Enter 9 numbers from 0 to 8 (0 = blank):")
-    try:
-        start = tuple(map(int, input().split()))
-    except ValueError:
-        print("Invalid input.")
-        return
-
-    if len(start) != 9 or sorted(start) != list(range(9)):
-        print("Enter each number from 0 to 8 exactly once.")
-        return
-
-    if not is_solvable(start):
-        print("This puzzle is not solvable.")
-        return
-
-    solution = bfs(start)
-
-    if solution is None:
-        print("No solution found.")
-        return
-
-    print("Solved in", len(solution), "moves.")
-    print("Moves:", " -> ".join(solution) if solution else "None")
-
+def print_solution(start, moves):
+    """Replay a list of move names from the start state."""
     state = start
-    print("\nInitial state:")
+    print("Initial state:")
     print_state(state)
-
-    for step, move in enumerate(solution, 1):
+    for step, move in enumerate(moves, 1):
         state = dict(get_neighbors(state))[move]
-        print("Step", step, ":", move)
+        print(f"Step {step}: {move}")
         print_state(state)
 
 
+def read_state(prompt):
+    """Read 9 space-separated digits (0 = blank) from the user."""
+    while True:
+        try:
+            values = tuple(int(x) for x in input(prompt).split())
+            if sorted(values) == list(range(9)):
+                return values
+        except ValueError:
+            pass
+        print("Enter the digits 0-8 exactly once, separated by spaces.")
+
+
+def get_start_state():
+    """Ask for a start state; press Enter to use a default example."""
+    default = (1, 2, 3, 4, 0, 6, 7, 5, 8)
+    text = input("Enter start state (9 digits, 0 = blank) or press Enter for default: ").strip()
+    if not text:
+        return default
+    try:
+        values = tuple(int(x) for x in text.split())
+        if sorted(values) == list(range(9)):
+            return values
+    except ValueError:
+        pass
+    print("Invalid input, using default.")
+    return default
+
+
+def bfs(start, goal=GOAL):
+    """Breadth-first search: returns the shortest list of moves, or None."""
+    if start == goal:
+        return []
+    frontier = deque([(start, [])])
+    visited = {start}
+    while frontier:
+        state, path = frontier.popleft()
+        for move, nxt in get_neighbors(state):
+            if nxt in visited:
+                continue
+            if nxt == goal:
+                return path + [move]
+            visited.add(nxt)
+            frontier.append((nxt, path + [move]))
+    return None
+
+
 if __name__ == "__main__":
-    main()
+    start = get_start_state()
+    if not is_solvable(start):
+        print("This puzzle is not solvable.")
+    else:
+        solution = bfs(start)
+        print(f"Solved in {len(solution)} moves: {' -> '.join(solution)}\n")
+        print_solution(start, solution)
